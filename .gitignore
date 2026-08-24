@@ -1,0 +1,10 @@
+.gradio/
+__pycache__/
+models/
+outputs/
+./models.zip
+*.pyc
+.pytest_cache/
+Untitled*.ipynb
+*/__pycache__
+ideas_implemented.md

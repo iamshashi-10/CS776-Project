@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spatia+ · Agentic Image Editor</title>
+  <meta name="description" content="AI-powered agentic image editing with spatial relighting, depth-aware masking, and style transfer." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ═══════════════════ Ambient background blobs ═══════════════════ -->
+  <div class="ambient">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+  </div>
+
+  <!-- ═══════════════════ Header ═══════════════════ -->
+  <header id="app-header">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon">◈</span>
+        <span class="logo-text">Spatia<span class="accent">+</span></span>
+      </div>
+      <p class="tagline">Agentic Image Editor</p>
+      <div class="api-config">
+        <label for="api-url-input" class="sr-only">API URL</label>
+        <input type="text" id="api-url-input" placeholder="Backend URL (e.g. https://…loca.lt)" value="http://localhost:8000" />
+        <button id="health-btn" class="btn btn-sm btn-ghost" title="Test connection">
+          <span class="health-dot"></span> Test
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ═══════════════════ Step Indicator ═══════════════════ -->
+  <nav id="stepper">
+    <div class="step active" data-step="1">
+      <div class="step-num">1</div>
+      <span>Upload</span>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" data-step="2">
+      <div class="step-num">2</div>
+      <span>Plan</span>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" data-step="3">
+      <div class="step-num">3</div>
+      <span>Relight</span>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" data-step="4">
+      <div class="step-num">4</div>
+      <span>Mask</span>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" data-step="5">
+      <div class="step-num">5</div>
+      <span>Result</span>
+    </div>
+  </nav>
+
+  <!-- ═══════════════════ Main Content ═══════════════════ -->
+  <main id="app-main">
+
+    <!-- ─── Step 1: Upload ─── -->
+    <section id="step-1" class="panel visible">
+      <h2 class="panel-title">Upload &amp; Configure</h2>
+      <p class="panel-sub">Drop your image, add an optional reference and prompt</p>
+
+      <div class="upload-grid">
+        <!-- Base image -->
+        <div class="upload-zone" id="base-drop">
+          <input type="file" id="base-file" accept="image/*" hidden />
+          <div class="upload-placeholder" id="base-placeholder">
+            <div class="upload-icon">🖼️</div>
+            <p>Drop <strong>base image</strong> here</p>
+            <span class="upload-hint">or click to browse</span>
+          </div>
+          <img id="base-preview" class="upload-preview" alt="Base image preview" />
+        </div>
+
+        <!-- Reference / style image -->
+        <div class="upload-zone upload-zone-sm" id="ref-drop">
+          <input type="file" id="ref-file" accept="image/*" hidden />
+          <div class="upload-placeholder" id="ref-placeholder">
+            <div class="upload-icon">🎨</div>
+            <p>Style reference <em>(optional)</em></p>
+            <span class="upload-hint">or click to browse</span>
+          </div>
+          <img id="ref-preview" class="upload-preview" alt="Reference image preview" />
+          <button id="ref-clear" class="btn-clear" title="Remove reference" hidden>&times;</button>
+        </div>
+      </div>
+
+      <div class="prompt-row">
+        <label for="prompt-input">Edit prompt</label>
+        <div class="prompt-input-wrap">
+          <textarea id="prompt-input" rows="2" placeholder="e.g. Make the scene a dramatic sunset with a warm spotlight on the subject…"></textarea>
+          <button id="caption-btn" class="btn btn-sm btn-ghost" title="Auto-caption the reference image">✨ Caption</button>
+        </div>
+        <p class="hint" id="prompt-hint">Provide at least a prompt or a reference image (or both).</p>
+      </div>
+
+      <div class="actions">
+        <button id="plan-btn" class="btn btn-primary" disabled>
+          <span class="btn-text">Generate Plan</span>
+          <span class="spinner" hidden></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ─── Step 2: Plan ─── -->
+    <section id="step-2" class="panel">
+      <h2 class="panel-title">Agent Plan</h2>
+      <p class="panel-sub">The AI agent analysed your prompt and proposed this strategy</p>
+
+      <div class="plan-card glass" id="plan-display">
+        <!-- filled by JS -->
+      </div>
+
+      <div class="actions" style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: center;">
+        <label class="auto-skip-toggle" style="display: flex; align-items: center; gap: 0.5rem; width: 100%; margin-bottom: 0.5rem;">
+          <input type="checkbox" id="auto-skip-relight" checked />
+          <span>Auto-skip Relight if AI did not propose it in the plan</span>
+        </label>
+        <button id="back-to-1" class="btn btn-ghost">← Back</button>
+        <button id="execute-plan-btn" class="btn btn-primary">
+          <span class="btn-text">Execute Plan</span>
+          <span class="spinner" hidden></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ─── Step 3: Relight ─── -->
+    <section id="step-3" class="panel">
+      <h2 class="panel-title">Spatial Relighting</h2>
+      <p class="panel-sub">Adjust the sliders and click Try to preview the effect</p>
+
+      <div class="relight-layout">
+        <div class="relight-preview-wrap">
+          <img id="relight-preview" alt="Relighted preview" />
+          <div class="relight-loading" id="relight-loading" hidden>
+            <span class="spinner spinner-lg"></span>
+          </div>
+        </div>
+
+        <div class="relight-controls glass">
+          <div class="control-group">
+            <label for="light-mode">Lighting Mode</label>
+            <select id="light-mode">
+              <option value="Tunnel Lighting">Tunnel Lighting</option>
+              <option value="Area Spotlighting">Area Spotlighting</option>
+              <option value="Cone Spotlight (3D)">Cone Spotlight (3D)</option>
+              <option value="Zone Lighting">Zone Lighting</option>
+            </select>
+          </div>
+
+          <!-- Tunnel sliders -->
+          <div class="slider-group" id="sliders-tunnel">
+            <div class="slider-row">
+              <label>Target Depth</label>
+              <input type="range" min="0" max="1" step="0.01" value="0.5" data-param="tunnel_target_depth" />
+              <span class="slider-val">0.50</span>
+            </div>
+            <div class="slider-row">
+              <label>Intensity</label>
+              <input type="range" min="0" max="4" step="0.05" value="1.5" data-param="tunnel_intensity" />
+              <span class="slider-val">1.50</span>
+            </div>
+            <div class="slider-row">
+              <label>Beam Width</label>
+              <input type="range" min="0.05" max="1" step="0.01" value="0.4" data-param="tunnel_beam_width" />
+              <span class="slider-val">0.40</span>
+            </div>
+            <div class="slider-row">
+              <label>Beam Softness</label>
+              <input type="range" min="0.1" max="3" step="0.05" value="1.0" data-param="tunnel_beam_softness" />
+              <span class="slider-val">1.00</span>
+            </div>
+            <div class="slider-row">
+              <label>Ambient</label>
+              <input type="range" min="0" max="1" step="0.01" value="0.15" data-param="tunnel_ambient" />
+              <span class="slider-val">0.15</span>
+            </div>
+          </div>
+
+          <!-- Area Spotlight sliders -->
+          <div class="slider-group" id="sliders-area" hidden>
+            <div class="slider-row">
+              <label>X Position</label>
+              <input type="range" min="0" max="1" step="0.01" value="0.5" data-param="area_x" />
+              <span class="slider-val">0.50</span>
+            </div>
+            <div class="slider-row">
+              <label>Y Position</label>
+              <input type="range" min="0" max="1" step="0.01" value="0.5" data-param="area_y" />
+              <span class="slider-val">0.50</span>
+            </div>
+            <div class="slider-row">
+              <label>Depth</label>
+              <input type="range" min="0" max="1" step="0.01" value="0.5" data-param="area_depth" />
+              <span class="slider-val">0.50</span>
+            </div>
+            <div class="slider-row">
+              <label>Spread</label>
+              <input type="range" min="0.05" max="1" step="0.01" value="0.3" data-param="area_spread" />
+              <span class="slider-val">0.30</span>
+            </div>
+            <div class="slider-row">
+              <label>Intensity</label>
+              <input type="range" min="0" max="5" step="0.05" value="2.0" data-param="area_intensity" />
+              <span class="slider-val">2.00</span>
+            </div>
+            <div class="slider-row">
+              <label>BG Intensity</label>
+              <input type="range" min="0" max="1" step="0.01" value="0.2" data-param="area_bg_intensity" />
+              <span class="slider-val">0.20</span>
+            </div>
+            <div class="slider-row">
+              <label>Falloff</label>
+              <input type="range" min="0.1" max="5" step="0.1" value="1.5" data-param="area_falloff" />
+              <span class="slider-val">1.50</span>
+            </div>
+          </div>
+
+          <!-- Cone Spotlight sliders -->
+          <div class="slider-group" id="sliders-cone" hidden>
+            <div class="slider-row">
+              <label>Target X</label>
+              <input type="range" min="0" max="1" step="0.01" value="0.5" data-param="cone_target_x" />
+              <span class="slider-val">0.50</span>
+            </div>
+            <div class="slider-row">
+              <label>Target Y</label>
+              <input type="range" min="0" max="1" step="0.01" value="0.5" data-param="cone_target_y" />
+              <span class="slider-val">0.50</span>
+            </div>
+            <div class="slider-row">
+              <label>Cone Angle</label>
+              <input type="range" min="5" max="90" step="1" value="30" data-param="cone_angle" />
+              <span class="slider-val">30</span>
+            </div>
+            <div class="slider-row">
+              <label>Intensity</label>
+              <input type="range" min="0" max="5" step="0.05" value="2.0" data-param="cone_intensity" />
+              <span class="slider-val">2.00</span>
+            </div>
+            <div class="slider-row">
+              <label>BG Intensity</label>
+              <input type="range" min="0" max="1" step="0.01" value="0.15" data-param="cone_bg_intensity" />
+              <span class="slider-val">0.15</span>
+            </div>
+            <div class="slider-row">
+              <label>Falloff</label>
+              <input type="range" min="0.1" max="5" step="0.1" value="1.5" data-param="cone_falloff" />
+              <span class="slider-val">1.50</span>
+            </div>
+          </div>
+
+          <!-- Zone Lighting sliders -->
+          <div class="slider-group" id="sliders-zone" hidden>
+            <div class="slider-row">
+              <label>Zone Center</label>
+              <input type="range" min="0" max="1" step="0.01" value="0.5" data-param="zone_center" />
+              <span class="slider-val">0.50</span>
+            </div>
+            <div class="slider-row">
+              <label>Bandwidth</label>
+              <input type="range" min="0.05" max="1" step="0.01" value="0.3" data-param="zone_bandwidth" />
+              <span class="slider-val">0.30</span>
+            </div>
+            <div class="slider-row">
+              <label>Center Brightness</label>
+              <input type="range" min="-1" max="1" step="0.01" value="0" data-param="zone_center_brightness" />
+              <span class="slider-val">0.00</span>
+            </div>
+            <div class="slider-row">
+              <label>Far Brightness</label>
+              <input type="range" min="-1" max="1" step="0.01" value="0" data-param="zone_far_brightness" />
+              <span class="slider-val">0.00</span>
+            </div>
+            <div class="slider-row">
+              <label>Near Brightness</label>
+              <input type="range" min="-1" max="1" step="0.01" value="0" data-param="zone_near_brightness" />
+              <span class="slider-val">0.00</span>
+            </div>
+          </div>
+
+          <button id="try-relight-btn" class="btn btn-primary" style="width: 100%; margin-top: 1.2rem;">
+            <span class="btn-text">✦ Try Relight</span>
+            <span class="spinner" hidden></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="skip-relight" class="btn btn-ghost">Skip Relight →</button>
+        <button id="confirm-relight" class="btn btn-primary" disabled>Use This Lighting →</button>
+      </div>
+    </section>
+
+    <!-- ─── Step 4: Mask & Edit ─── -->
+    <section id="step-4" class="panel">
+      <h2 class="panel-title">Depth Mask &amp; Edit</h2>
+      <p class="panel-sub">Click on the image to select a region, or proceed without a mask</p>
+
+      <div class="mask-layout">
+        <div class="mask-canvas-wrap">
+          <canvas id="mask-canvas"></canvas>
+          <div class="mask-hint">Click on the image to generate a depth-aware mask</div>
+        </div>
+
+        <div class="mask-controls glass">
+          <h3>Edit Settings</h3>
+          <div class="slider-row">
+            <label>Guidance Scale</label>
+            <input type="range" min="1" max="15" step="0.5" value="7.0" id="guidance-scale" />
+            <span class="slider-val">7.0</span>
+          </div>
+          <div class="slider-row">
+            <label>Steps</label>
+            <input type="range" min="5" max="50" step="1" value="20" id="edit-steps" />
+            <span class="slider-val">20</span>
+          </div>
+          <div class="slider-row">
+            <label>IP-Adapter Scale</label>
+            <input type="range" min="0" max="1" step="0.05" value="0.6" id="ip-scale" />
+            <span class="slider-val">0.60</span>
+          </div>
+
+          <h4 style="margin: 1.2rem 0 0.5rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); border-top: 1px solid rgba(255,255,255,0.08); padding-top: 1rem;">Mask Tuning</h4>
+          <div class="slider-row">
+            <label>Depth Threshold</label>
+            <input type="range" min="0.01" max="0.5" step="0.01" value="0.1" id="depth-threshold" />
+            <span class="slider-val">0.10</span>
+          </div>
+          <div class="slider-row">
+            <label>Depth Blend</label>
+            <input type="range" min="0" max="1" step="0.05" value="0.5" id="depth-blend" />
+            <span class="slider-val">0.50</span>
+          </div>
+          <div class="slider-row">
+            <label>Mask Blur</label>
+            <input type="range" min="0" max="40" step="1" value="5" id="mask-blur" />
+            <span class="slider-val">5</span>
+          </div>
+
+          <div class="mask-status" id="mask-status">No mask selected</div>
+          <button id="clear-mask-btn" class="btn btn-sm btn-ghost" hidden>Clear Mask</button>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="back-to-relight" class="btn btn-ghost">← Back</button>
+        <button id="run-edit-btn" class="btn btn-primary">
+          <span class="btn-text">Run Style Transfer</span>
+          <span class="spinner" hidden></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ─── Step 5: Result ─── -->
+    <section id="step-5" class="panel">
+      <h2 class="panel-title">Result</h2>
+      <p class="panel-sub">Your AI-edited image is ready</p>
+
+      <div class="result-compare">
+        <div class="result-card glass">
+          <span class="result-label">Original</span>
+          <img id="result-original" alt="Original image" />
+        </div>
+        <div class="result-card glass">
+          <span class="result-label">Edited</span>
+          <img id="result-edited" alt="Edited result" />
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="download-btn" class="btn btn-ghost">⬇ Download</button>
+        <button id="restart-btn" class="btn btn-primary">New Edit</button>
+        <button id="next-step-btn" class="btn btn-primary" hidden>Next Step →</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ═══════════════════ Toast ═══════════════════ -->
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
